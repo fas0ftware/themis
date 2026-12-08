@@ -64,7 +64,7 @@ def make_handler(db: str):
                     return self.send(400, b'{"error": "bad severity"}', "application/json")
                 data = store.events(since=time.time() - days * 86400, min_severity=sev, limit=500)
             elif u.path == "/api/overview":
-                data = {**status.build(store), "usb": store.known("usb"), "ports": store.known("port"),
+                data = {**status.build(store), "usb": store.usb_devices(), "ports": store.known("port"),
                         "services": len(store.known("unit")), "ignore": store.ignores()}
             else:
                 return self.send(404, b'{"error": "not found"}', "application/json")

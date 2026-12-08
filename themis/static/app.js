@@ -20,7 +20,7 @@ async function load() {
   $("c-medium").textContent = c.medium || 0;
   $("c-low").textContent = c.low || 0;
   $("c-known").textContent = o.usb.length;
-  $("c-known-sub").textContent = `USB devices · ${o.ports.length} ports · ${o.services} services known`;
+  $("c-known-sub").textContent = `USB devices (${o.usb.filter((u) => u.name).length} trusted) · ${o.ports.length} ports · ${o.services} services known`;
   const ol = $("events"); ol.replaceChildren();
   for (const e of events) {
     const li = el("li", undefined, `sev-${e.severity}`);
@@ -29,7 +29,11 @@ async function load() {
   }
   if (!events.length) ol.append(el("li", "Nothing in this period.", "muted"));
   list("ports", o.ports, (p) => el("li", p.label || p.key), "none yet");
-  list("usb", [...o.usb].reverse(), (u) => { const li = el("li", u.label || u.key); li.append(el("small", ` first seen ${when(u.first_seen)}`, "muted")); return li; }, "none yet");
+  list("usb", [...o.usb].reverse(), (u) => {
+    const li = el("li", u.name ? `✓ ${u.name}` : u.label || u.key, u.name ? "trusted" : undefined);
+    li.append(el("small", `${u.name ? ` ${u.label} ·` : ""} first seen ${when(u.first_seen)}`, "muted"));
+    return li;
+  }, "none yet");
   list("ignore", o.ignore, (r) => el("li", `#${r.id} ${r.kind}${r.match ? ` "${r.match}"` : ""}`), "No rules.");
 }
 

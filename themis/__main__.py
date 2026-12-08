@@ -4,6 +4,7 @@
     themis scan --save         ... and write the status file Olympos reads
     themis report --hours 72   events of the last 72 hours
     themis known usb           USB devices seen so far
+    themis trust "Receiver" "my mouse"   give a seen USB device a name and trust it
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from .rules import SEVERITIES
 from .store import Store, default_path
 
 KINDS = {"auth_failure", "sudo_failed", "sudo_not_allowed", "ssh_failure", "ssh_login", "brute_force",
-         "usb_new", "usb_keyboard", "new_service", "new_listener"}
+         "usb_new", "usb_keyboard", "usb_lookalike", "new_service", "new_listener"}
 COLORS = {"info": "2", "low": "32", "medium": "33", "high": "31", "critical": "1;31"}
 
 
@@ -104,11 +105,59 @@ def cmd_ignore(args, store: Store) -> int:
 
 
 def cmd_known(args, store: Store) -> int:
-    kind = {"usb": "usb", "services": "unit", "ports": "port"}[args.what]
+    if args.what == "usb":
+        rows = store.usb_devices()
+        for r in rows:
+            mark = f"trusted as \"{r['name']}\"" if r["name"] else ""
+            print(f"{when(r['first_seen'])}  {r['label'] or r['key']}  [{r['key']}]  {mark}".rstrip())
+        print(f"{len(rows)} usb, {sum(1 for r in rows if r['name'])} trusted")
+        return 0
+    kind = {"services": "unit", "ports": "port"}[args.what]
     rows = store.known(kind)
     for r in rows:
         print(f"{when(r['first_seen'])}  {r['label'] or r['key']}")
     print(f"{len(rows)} {args.what}")
+    return 0
+
+
+def find_usb(store: Store, text: str) -> list[dict]:
+    """Seen USB devices whose key is `text`, or whose key or label contains it (case ignored)."""
+    devices = store.usb_devices()
+    exact = [d for d in devices if d["key"] == text]
+    low = text.lower()
+    return exact or [d for d in devices if low in d["key"].lower() or low in d["label"].lower()
+                     or (d["name"] and low in d["name"].lower())]
+
+
+def cmd_trust(args, store: Store) -> int:
+    if args.list:
+        names = store.usb_devices()
+        rows = [d for d in names if d["name"]]
+        for d in rows:
+            print(f"{d['name']:<24} {d['label']}  [{d['key']}]")
+        if not rows:
+            print("No trusted USB devices. Trust one with: themis trust TEXT NAME (see themis known usb)")
+        return 0
+    if not args.device:
+        print("themis: which device? give part of its name or key (see themis known usb)", file=sys.stderr)
+        return 2
+    hits = find_usb(store, args.device)
+    if len(hits) != 1:
+        print(f"themis: {len(hits)} seen USB devices match {args.device!r}; "
+              + ("give more of the name or the key in brackets:" if hits else "see themis known usb"),
+              file=sys.stderr)
+        for d in hits:
+            print(f"  {d['label']}  [{d['key']}]", file=sys.stderr)
+        return 1
+    d = hits[0]
+    if args.remove:
+        store.untrust(d["key"])
+        print(f"no longer trusted: {d['label']}")
+        return 0
+    name = " ".join((args.name or d["label"]).split())[:48]
+    store.trust(d["key"], name)
+    print(f"trusted as \"{name}\": {d['label']}. A new device with the same ids but another serial number "
+          "is now reported.")
     return 0
 
 
@@ -151,6 +200,11 @@ def main(argv=None) -> int:
     rp.add_argument("--json", action="store_true")
     kn = sub.add_parser("known", help="list what has been seen before", parents=[common(False)])
     kn.add_argument("what", choices=("usb", "services", "ports"))
+    tr = sub.add_parser("trust", help="name a seen USB device and trust it", parents=[common(False)])
+    tr.add_argument("device", nargs="?", help="part of its name or its key (from themis known usb)")
+    tr.add_argument("name", nargs="?", help="your name for it (default: its own)")
+    tr.add_argument("--remove", action="store_true", help="stop trusting it")
+    tr.add_argument("--list", action="store_true", help="list trusted devices")
     ig = sub.add_parser("ignore", help="keep matching events as info, never pushed", parents=[common(False)])
     igs = ig.add_subparsers(dest="action")
     ia = igs.add_parser("add", parents=[common(False)])
@@ -179,7 +233,7 @@ def main(argv=None) -> int:
             pass
         return 0
     store = Store(args.db)
-    return {"report": cmd_report, "known": cmd_known, "ignore": cmd_ignore}.get(args.cmd, cmd_scan)(args, store)
+    return {"report": cmd_report, "known": cmd_known, "ignore": cmd_ignore, "trust": cmd_trust}.get(args.cmd, cmd_scan)(args, store)
 
 
 if __name__ == "__main__":

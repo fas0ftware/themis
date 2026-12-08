@@ -32,4 +32,6 @@ def fill(store: Store, now: float | None = None) -> None:
     for off, kind, sev, msg, src in rows:
         store.add(Finding(now + off, kind, sev, msg, src), alerted=True)
     store.remember("usb", "0781:5567:4C53", "SanDisk Cruzer Blade (0781:5567)", now - 6 * h)
+    store.remember("usb", "046d:c53f:", "Logitech USB Receiver (046d:c53f)", now - 30 * 24 * h)
+    store.trust("046d:c53f:", "my mouse")
     store.put("last_ts", repr(now - 60))

@@ -77,6 +77,14 @@ def _usb_label(d: dict) -> str:
     return f"{name} ({d['vid']}:{d['pid']})"
 
 
+def lookalike(trusted: dict[str, str], vid: str, pid: str, key: str) -> str:
+    """The name of a trusted device with the same vendor and product id but another key, or ""."""
+    for k, name in trusted.items():
+        if k != key and k.startswith(f"{vid}:{pid}:"):
+            return name
+    return ""
+
+
 PORTS_BASELINE_KEY = "ports_baseline_done"
 
 
@@ -144,7 +152,16 @@ def scan(store: Store, runner: journal.Runner = journal.run_journalctl,
         result.learned_usb += 1
         if baseline:
             continue
-        if d["keyboard"]:
+        twin = lookalike(store.trusted(), d["vid"], d["pid"], key)
+        if twin:
+            # Same maker and product id as a device you trusted, but another serial number: either a second one
+            # of the same model, or something pretending to be it (BadUSB sticks copy a known keyboard's ids).
+            sev = "high" if d["keyboard"] else "medium"
+            found.append(Finding(d["ts"], "usb_lookalike", sev,
+                                 f"A USB device with the same ids as your trusted \"{twin}\" but another serial "
+                                 f"number: {label}. If you did not just plug in a second one, unplug it.",
+                                 f"usb {key}", {"device": label, "port": d["port"], "trusted": twin}))
+        elif d["keyboard"]:
             found.append(Finding(d["ts"], "usb_keyboard", "high",
                                  f"A new USB device that types like a keyboard was plugged in: {label}. "
                                  "If it is not a keyboard you just connected, unplug it (BadUSB).",

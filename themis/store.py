@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS known (
     PRIMARY KEY (kind, key)
 );
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS trusted (
+    key   TEXT PRIMARY KEY,
+    name  TEXT NOT NULL,
+    added REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ignore (
     id    INTEGER PRIMARY KEY AUTOINCREMENT,
     kind  TEXT NOT NULL,
@@ -93,6 +98,23 @@ class Store:
         rows = self._run(lambda c: c.execute("SELECT key, label, first_seen FROM known WHERE kind = ? ORDER BY "
                                              "first_seen, key", (kind,)).fetchall())
         return [{"key": r[0], "label": r[1], "first_seen": r[2]} for r in rows]
+
+    # --- trusted USB devices: a name you gave a device you know (key = vid:pid:serial)
+    def trust(self, key: str, name: str) -> None:
+        self._run(lambda c: c.execute("INSERT INTO trusted (key, name, added) VALUES (?, ?, ?) ON CONFLICT(key) DO "
+                                      "UPDATE SET name = excluded.name", (key, name, time.time())))
+
+    def untrust(self, key: str) -> bool:
+        return self._run(lambda c: c.execute("DELETE FROM trusted WHERE key = ?", (key,)).rowcount) > 0
+
+    def trusted(self) -> dict[str, str]:
+        rows = self._run(lambda c: c.execute("SELECT key, name FROM trusted ORDER BY name").fetchall())
+        return {r[0]: r[1] for r in rows}
+
+    def usb_devices(self) -> list[dict]:
+        """Every USB device seen, with the name you trusted it under (or "")."""
+        names = self.trusted()
+        return [{**d, "name": names.get(d["key"], "")} for d in self.known("usb")]
 
     # --- ignore rules: matching events are kept as "info" and never pushed
     def add_ignore(self, kind: str, match: str = "") -> int:

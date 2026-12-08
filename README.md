@@ -46,6 +46,7 @@ Themis 0.1.0 · last 24 h · low and above
 | `brute_force` | high | 5 failures from one source (an address, or a user at one service) within 10 minutes; once per hour |
 | `usb_new` | low | A USB device this laptop has never seen (vendor:product:serial) |
 | `usb_keyboard` | high | A *new* USB device that registers as a keyboard: a "charging cable" or stick that types commands (BadUSB) |
+| `usb_lookalike` | high / medium | A new USB device with the same ids as one you trusted (`themis trust`) but another serial number: high when it types like a keyboard |
 | `new_service` | medium | A system service, timer, socket or path unit started for the first time: software that installs itself to start on its own |
 | `new_listener` | medium | A program listens on the network on a port it never used before (from `ss`; loopback, multicast and the ephemeral UDP ports browsers open are left out). The view from inside, next to Cerberus' view from the network |
 
@@ -89,7 +90,8 @@ An alert that could not be delivered is retried on the next scan.
 |---|---|
 | `themis` / `themis scan` | Read new journal entries; `--save [PATH]` writes the status file, `--ntfy URL` pushes, `-q` prints nothing |
 | `themis report [--hours N] [--min SEV] [--json]` | Stored events |
-| `themis known usb` / `services` / `ports` | What counts as already seen |
+| `themis known usb` / `services` / `ports` | What counts as already seen (USB devices with their key in brackets and the name you trusted them under) |
+| `themis trust TEXT [NAME]` / `--list` / `TEXT --remove` | Name a seen USB device and trust it (`themis trust receiver "my mouse"`; TEXT is part of its name or its key) |
 | `themis ignore add KIND [TEXT]` / `list` / `remove ID` | Keep matching events as `info`, never pushed (e.g. `themis ignore add auth_failure "the lock screen"`; `*` matches every kind) |
 | `themis web [--port 8093]` | A read-only page on 127.0.0.1: events with a period and severity filter, ports, USB devices, ignore rules |
 | `themis demo [--json]` | Fictional events, or the status file Olympos would read |
@@ -139,11 +141,12 @@ in 16 seconds (35 before asking `journalctl` for only five fields) and learned
 ## Roadmap
 
 - ~~New listening ports~~ and ~~an `ignore` command~~: done in 0.2.
-- A trusted-USB list with names.
+- ~~A trusted-USB list with names~~: done in 0.4.
 - Login from a new network (SSH from an address range never seen before).
 
 ## Changelog
 
+- **0.4.0** – `themis trust`: name the USB devices you know and trust them. A new device with a trusted device's vendor and product ids but another serial number is reported as `usb_lookalike` (high when it types like a keyboard: BadUSB sticks copy known keyboards' ids, medium otherwise). Trusted names in `themis known usb`, on the page and as `trusted_usb` in the status file.
 - **0.3.0** – `themis web`: a read-only page (127.0.0.1 only, Host header checked against DNS rebinding, strict CSP, every value inserted as text). Menu entry through FA Apps.
 - **0.2.0** – `new_listener`: a program listening on the network on a new port (from `ss -tulnp`, no root; the first check learns what is there). `themis ignore` rules keep known noise as `info`. `themis known ports`.
 - **0.1.0** – Failed logins, sudo, SSH, brute force, new USB devices (BadUSB keyboards), new services; silent 30-day baseline; ntfy; status file for Olympos.

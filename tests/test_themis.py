@@ -195,7 +195,7 @@ def test_status_file(tmp_path):
     store = Store(":memory:")
     fill(store, now=T0)
     data = status.build(store, now=T0)
-    assert data["verdict"] == "alert" and data["counts"]["high"] == 2 and data["known_usb"] == 1
+    assert data["verdict"] == "alert" and data["counts"]["high"] == 2 and data["known_usb"] == 2 and data["trusted_usb"] == 1
     assert data["recent"][0]["kind"] == "usb_keyboard" or data["recent"][0]["time"] >= data["recent"][-1]["time"]
     path = tmp_path / "st" / "status.json"
     status.save(data, path)
@@ -339,7 +339,7 @@ def test_web_page_is_read_only_and_local(tmp_path):
         events = json.loads(get("/api/events?days=2&min=high")[1])
         assert {e["kind"] for e in events} == {"usb_keyboard", "brute_force"}
         o = json.loads(get("/api/overview")[1])
-        assert o["verdict"] == "alert" and o["usb"][0]["label"].startswith("SanDisk")
+        assert o["verdict"] == "alert" and o["usb"][-1]["label"].startswith("SanDisk") and o["usb"][0]["name"] == "my mouse"
         assert get("/api/events?min=loud")[0] == 400 and get("/api/events?days=x")[0] == 400
         assert get("/api/nothing")[0] == 404
         assert get("/api/overview", host="evil.example")[0] == 400, "DNS rebinding refused"
@@ -351,3 +351,42 @@ def test_web_page_is_read_only_and_local(tmp_path):
             assert e.code == 501
     finally:
         srv.shutdown()
+
+
+def test_trusted_lookalike_is_reported(tmp_path):
+    store = Store(tmp_path / "t.db")
+    plug = lambda port, serial, ts, keyboard=False: [  # noqa: E731
+        kernel(f"usb 1-{port}: New USB device found, idVendor=046d, idProduct=c31c, bcdDevice= 1.00", ts),
+        kernel(f"usb 1-{port}: Product: USB Keyboard", ts),
+        kernel(f"usb 1-{port}: SerialNumber: {serial}", ts),
+    ] + ([kernel(f"hid-generic 0003:046D:C31C.0009: input,hidraw2: USB HID v1.10 Keyboard [USB Keyboard] on "
+                 f"usb-0000:00:14.0-{port}/input0", ts + 1)] if keyboard else [])
+    j = FakeJournal(plug(2, "AAA1", T0), plug(3, "BBB2", T0 + 50, keyboard=True), plug(4, "CCC3", T0 + 90))
+    engine.scan(store, j)                         # baseline learns the real keyboard
+    store.trust("046d:c31c:AAA1", "desk keyboard")
+    [f] = engine.scan(store, j).events             # same ids, another serial, types: high
+    assert (f.kind, f.severity, f.data["trusted"]) == ("usb_lookalike", "high", "desk keyboard")
+    assert "desk keyboard" in f.message
+    [f] = engine.scan(store, j).events             # a third one that does not type: medium
+    assert (f.kind, f.severity) == ("usb_lookalike", "medium")
+    assert engine.lookalike({"046d:c31c:AAA1": "k"}, "046d", "c31c", "046d:c31c:AAA1") == ""
+
+
+def test_cli_trust(tmp_path, capsys):
+    db = str(tmp_path / "t.db")
+    store = Store(db)
+    store.remember("usb", "046d:c53f:", "Logitech USB Receiver (046d:c53f)")
+    store.remember("usb", "0781:5567:4C53", "SanDisk Cruzer Blade (0781:5567)")
+    assert cli.main(["trust", "--list", "--db", db]) == 0
+    assert "No trusted" in capsys.readouterr().out
+    assert cli.main(["trust", ":", "--db", db]) == 1            # both keys match
+    assert "2 seen USB devices match" in capsys.readouterr().err
+    assert cli.main(["trust", "receiver", "my   mouse", "--db", db]) == 0
+    assert 'trusted as "my mouse"' in capsys.readouterr().out
+    assert cli.main(["known", "usb", "--db", db]) == 0
+    out = capsys.readouterr().out
+    assert 'trusted as "my mouse"' in out and "2 usb, 1 trusted" in out
+    assert cli.main(["trust", "my mouse", "--remove", "--db", db]) == 0
+    assert store.trusted() == {}
+    assert cli.main(["trust", "--db", db]) == 2
+    assert cli.main(["trust", "nothing", "--db", db]) == 1

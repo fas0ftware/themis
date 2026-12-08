@@ -45,6 +45,7 @@ def build(store: Store, now: float | None = None, hours: float = 24) -> dict:
         "recent": [{"time": iso(e["ts"]), "kind": e["kind"], "severity": e["severity"], "message": e["message"]}
                    for e in events if e["severity"] != "info"][:10],
         "known_usb": len(store.known("usb")),
+        "trusted_usb": len(store.trusted()),
         "known_services": len(store.known("unit")),
     }
 
