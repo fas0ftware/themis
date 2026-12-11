@@ -23,7 +23,8 @@ HEADERS = {
 }
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
          "/static/style.css": ("style.css", "text/css; charset=utf-8"),
-         "/static/themis.svg": ("themis.svg", "image/svg+xml")}
+         "/static/themis.svg": ("themis.svg", "image/svg+xml"),
+         "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8")}
 ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 
 
