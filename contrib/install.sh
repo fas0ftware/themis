@@ -19,7 +19,7 @@ if ! journalctl -q -n 1 SYSLOG_FACILITY=10 >/dev/null 2>&1 || [ -z "$(journalctl
 fi
 mkdir -p "$units" "$code"
 rm -rf "$code/themis"
-cp -r themis "$code/themis"
+cp -R themis "$code/themis"
 find "$code/themis" -name '__pycache__' -prune -exec rm -rf {} +
 cp contrib/themis.service contrib/themis.timer "$units/"
 systemctl --user daemon-reload
