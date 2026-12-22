@@ -19,3 +19,6 @@ packages = ["themis"]
 
 [tool.setuptools.package-data]
 themis = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
